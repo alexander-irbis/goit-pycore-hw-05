@@ -1,5 +1,5 @@
 import functools
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import ParamSpec, TypeVar
 
 P = ParamSpec("P")
@@ -70,3 +70,18 @@ def stdlib_cached_fibonacci(n: int) -> int:
     if n < 2:
         return n
     return stdlib_cached_fibonacci(n - 1) + stdlib_cached_fibonacci(n - 2)
+
+
+def fibonacci_generator() -> Iterator[int]:
+    """Yield Fibonacci numbers F(0), F(1), F(2), ... indefinitely.
+
+    Unlike the memoized variants (which cache computed values for random
+    access), the generator carries only the minimal recurrence state (a, b)
+    needed to produce the next value.  This makes it O(1) memory and very
+    efficient for its specific use case — sequential generation — but it
+    cannot look up an arbitrary F(n) without iterating from the start.
+    """
+    a, b = 0, 1
+    while True:
+        yield a
+        a, b = b, a + b

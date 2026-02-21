@@ -160,3 +160,22 @@ it directly.  Index-based access (`list[i]`) is cheaper than key-based lookup
 (`dict[n]`), and a sorted list enables iteration over ranges in both directions,
 binary search, slicing, and other operations that a dict does not support
 efficiently.
+
+### Task #2: generator_numbers — extract real numbers from text
+
+A generator function that iterates over a text string and yields all real
+(decimal) numbers found in it.  Per the task spec, numbers are assumed to be
+written without errors and clearly separated by spaces on both sides.
+
+| Function | Signature | Purpose |
+|---|---|---|
+| `generator_numbers` | `(text: str) -> Iterator[Decimal]` | Yield all real numbers from text |
+| `sum_profit` | `(text: str, func) -> Decimal` | Sum the numbers extracted by `func` |
+
+**Why `Decimal`**: the task requires extracting "real numbers" without
+prescribing a concrete type.  The demonstrated use-case is summing monetary
+amounts, where exact decimal arithmetic matters — `Decimal` gives
+`1000.01 + 27.45 + 324.00 == 1351.46`, not `1351.4599999999998`.
+
+- Module: `src/goit_pycore_hw_05/generator_numbers.py`
+- Tests: `tests/test_generator_numbers.py`

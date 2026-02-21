@@ -1,4 +1,4 @@
-"""Benchmark Fibonacci implementations (random-access variants).
+"""Benchmark Fibonacci implementations.
 
 Usage:
     poetry run python -m goit_pycore_hw_05.benchmark_fibonacci
@@ -7,10 +7,12 @@ Usage:
 import sys
 import timeit
 from collections.abc import Callable
+from itertools import islice
 
 from .fibonacci import (
     caching_fibonacci,
     decorated_fibonacci,
+    fibonacci_generator,
     generator_cached_fibonacci,
     naive_fibonacci,
     stdlib_cached_fibonacci,
@@ -23,6 +25,8 @@ NAIVE_N = 25
 # so decorated_fibonacci needs ~2n frames for a cold-start call.
 # We raise the recursion limit to allow large n values.
 CACHED_N = 5000
+# Sequence benchmark: generate F(0)..F(SEQ_N-1).
+SEQ_N = 5000
 
 REPEATS = 5
 
@@ -63,6 +67,19 @@ def _bench_warm(
     def run() -> None:
         fn(n)
 
+    times = timeit.repeat(run, number=iterations, repeat=REPEATS)
+    best = min(times) / iterations
+    print(f"  {label:<30s}  n={n:<6d}  {_format_time(best)}")
+
+
+def _bench_seq(
+    label: str,
+    run: Callable[[], list[int]],
+    n: int,
+    *,
+    iterations: int = 1000,
+) -> None:
+    """Benchmark generating the sequence F(0)..F(n-1)."""
     times = timeit.repeat(run, number=iterations, repeat=REPEATS)
     best = min(times) / iterations
     print(f"  {label:<30s}  n={n:<6d}  {_format_time(best)}")
@@ -126,6 +143,67 @@ def main() -> None:
     _bench_warm("decorated (@memoize)", lambda: decorated_fibonacci, CACHED_N)
     _bench_warm("stdlib (functools.cache)", lambda: stdlib_cached_fibonacci, CACHED_N)
     _bench_warm("generator + cache", generator_cached_fibonacci, CACHED_N)
+
+    print()
+
+    # -- Sequence: generate F(0)..F(n-1) ---------------------------------------
+    # Compares different ways to produce the full sequence.
+    # Factory variants (caching, generator_cached) create a fresh instance per
+    # iteration — cold-start computation.  Singletons (decorated, stdlib_cached)
+    # have warm caches from earlier sections, so they measure pure lookup cost.
+
+    print(f"--- Sequence F(0)..F({SEQ_N - 1}) ---")
+    print()
+
+    _bench_seq(
+        "generator (islice)",
+        lambda: list(islice(fibonacci_generator(), SEQ_N)),
+        SEQ_N,
+        iterations=100,
+    )
+
+    def _caching_seq() -> list[int]:
+        fib = caching_fibonacci()
+        return [fib(i) for i in range(SEQ_N)]
+
+    _bench_seq("caching (cold)", _caching_seq, SEQ_N, iterations=100)
+
+    caching_warm = caching_fibonacci()
+    caching_warm(SEQ_N - 1)
+    _bench_seq(
+        "caching (warm)",
+        lambda: [caching_warm(i) for i in range(SEQ_N)],
+        SEQ_N,
+        iterations=100,
+    )
+
+    _bench_seq(
+        "decorated (warm)",
+        lambda: [decorated_fibonacci(i) for i in range(SEQ_N)],
+        SEQ_N,
+        iterations=100,
+    )
+    _bench_seq(
+        "stdlib_cached (warm)",
+        lambda: [stdlib_cached_fibonacci(i) for i in range(SEQ_N)],
+        SEQ_N,
+        iterations=100,
+    )
+
+    def _gen_cached_seq() -> list[int]:
+        fib = generator_cached_fibonacci()
+        return [fib(i) for i in range(SEQ_N)]
+
+    _bench_seq("generator_cached (cold)", _gen_cached_seq, SEQ_N, iterations=100)
+
+    gen_cached_warm = generator_cached_fibonacci()
+    gen_cached_warm(SEQ_N - 1)
+    _bench_seq(
+        "generator_cached (warm)",
+        lambda: [gen_cached_warm(i) for i in range(SEQ_N)],
+        SEQ_N,
+        iterations=100,
+    )
 
     print()
 

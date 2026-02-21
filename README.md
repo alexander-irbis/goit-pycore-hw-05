@@ -99,3 +99,42 @@ Python frame, so `stdlib_cached_fibonacci(n)` needs ~n frames.
 `generator_cached_fibonacci` is the only variant that does not use recursion at
 all — it advances an iterative generator in a `while` loop, so it is not
 constrained by the recursion limit and can handle arbitrarily large n values.
+
+#### Sequential generation
+
+Generating the full sequence F(0)..F(n-1) via `[fib(i) for i in range(n)]`:
+
+| Variant | Cold | Warm |
+|---|---|---|
+| `fibonacci_generator()` + `islice` | 457 µs | — |
+| `caching_fibonacci()` | 1.933 ms | 494 µs |
+| `decorated_fibonacci` | — | 1.253 ms |
+| `stdlib_cached_fibonacci` | — | 283 µs |
+| `generator_cached_fibonacci()` | 1.246 ms | 442 µs |
+
+**Cold** — factory creates a fresh instance per iteration (empty cache).
+Singletons (`decorated`, `stdlib_cached`) have no cold column because their
+module-level caches are already warm from earlier benchmark sections.
+
+**Warm** — cache is pre-filled to F(n-1); all calls are pure lookups.
+
+The pure generator is the fastest cold-start option — it yields values directly
+from O(1) state (`a, b = b, a + b`) with no dict overhead.  With warm caches,
+`stdlib_cached_fibonacci` is the overall winner: its C-level dict makes 5000
+lookups cheaper than 5000 Python-level `yield` + arithmetic steps.
+
+`caching` and `generator_cached` converge to ~450–500 µs when warm — close to
+the pure generator — since every call is a simple Python dict lookup
+(`cache[n]` with an `int` key).
+
+`decorated_fibonacci` remains the slowest even when warm (1.25 ms) because of
+the `@memoize` wrapper overhead.  The generic `wrapper(*args, **kwargs)`
+signature forces three extra operations on every call:
+
+1. Python packs the argument into a tuple via `*args` → `(n,)`
+2. `tuple(sorted(kwargs.items()))` → `()` (always empty, but still evaluated)
+3. `args + ()` → allocates a new tuple `(n,)` used as the dict key
+
+So each call creates intermediate tuple objects and does a dict lookup by tuple,
+whereas `caching_fibonacci` does a direct `cache[n]` with an `int` key (no
+allocations), and `functools.cache` does the same at C level.

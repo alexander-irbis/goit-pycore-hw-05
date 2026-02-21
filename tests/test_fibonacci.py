@@ -1,11 +1,24 @@
+from collections.abc import Callable
+
 import pytest
 
-from goit_pycore_hw_05.fibonacci import naive_fibonacci
+from goit_pycore_hw_05.fibonacci import caching_fibonacci, naive_fibonacci
 
 
-def test_naive_fibonacci_base_cases():
-    assert naive_fibonacci(0) == 0
-    assert naive_fibonacci(1) == 1
+@pytest.fixture(params=["naive", "caching"], ids=["naive", "caching"])
+def fib(request: pytest.FixtureRequest) -> Callable[[int], int]:
+    """Yield a fibonacci function for each implementation."""
+    if request.param == "naive":
+        return naive_fibonacci
+    return caching_fibonacci()
+
+
+# -- Shared correctness tests (run for both implementations) ------------------
+
+
+def test_fibonacci_base_cases(fib: Callable[[int], int]):
+    assert fib(0) == 0
+    assert fib(1) == 1
 
 
 @pytest.mark.parametrize(
@@ -20,10 +33,10 @@ def test_naive_fibonacci_base_cases():
         (15, 610),
     ],
 )
-def test_naive_fibonacci_known_values(n: int, expected: int):
-    assert naive_fibonacci(n) == expected
+def test_fibonacci_known_values(fib: Callable[[int], int], n: int, expected: int):
+    assert fib(n) == expected
 
 
-def test_naive_fibonacci_negative_raises():
+def test_fibonacci_negative_raises(fib: Callable[[int], int]):
     with pytest.raises(ValueError, match=r"n must be non-negative"):
-        naive_fibonacci(-1)
+        fib(-1)

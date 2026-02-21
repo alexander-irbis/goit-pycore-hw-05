@@ -179,3 +179,17 @@ amounts, where exact decimal arithmetic matters — `Decimal` gives
 
 - Module: `src/goit_pycore_hw_05/generator_numbers.py`
 - Tests: `tests/test_generator_numbers.py`
+
+### Task #3: log analysis
+
+A CLI script that reads a log file and optionally filters entries by level.
+
+```bash
+poetry run python -m goit_pycore_hw_05.log_analysis server.log
+poetry run python -m goit_pycore_hw_05.log_analysis server.log --level error
+```
+
+Log format: `YYYY-MM-DD HH:MM:SS LEVEL Message text.`
+
+- Module: `src/goit_pycore_hw_05/log_analysis.py`
+- Tests: `tests/test_log_analysis.py`

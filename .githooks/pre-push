@@ -1,0 +1,14 @@
+#!/usr/bin/env sh
+set -eu
+
+# Check-only hook: this must not modify files.
+# Keep the heavier checks here so commits stay fast.
+
+if ! command -v poetry >/dev/null 2>&1; then
+  echo "ERROR: poetry is required to run pre-push checks." >&2
+  echo "Install Poetry and run: poetry install" >&2
+  exit 1
+fi
+
+echo "[pre-push] pytest"
+poetry run pytest

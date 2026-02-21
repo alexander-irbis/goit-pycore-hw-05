@@ -1,0 +1,19 @@
+#!/usr/bin/env sh
+set -eu
+
+# Check-only hook: this must not modify files.
+# It ensures the codebase is:
+# - formatted (ruff formatter in --check mode)
+# - lint-clean (ruff check)
+
+if ! command -v poetry >/dev/null 2>&1; then
+  echo "ERROR: poetry is required to run pre-commit checks." >&2
+  echo "Install Poetry and run: poetry install" >&2
+  exit 1
+fi
+
+echo "[pre-commit] ruff format --check"
+poetry run ruff format --check .
+
+echo "[pre-commit] ruff check"
+poetry run ruff check .

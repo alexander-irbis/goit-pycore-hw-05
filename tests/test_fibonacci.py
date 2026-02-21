@@ -6,12 +6,13 @@ from goit_pycore_hw_05.fibonacci import (
     caching_fibonacci,
     decorated_fibonacci,
     naive_fibonacci,
+    stdlib_cached_fibonacci,
 )
 
 
 @pytest.fixture(
-    params=["naive", "caching", "decorated"],
-    ids=["naive", "caching", "decorated"],
+    params=["naive", "caching", "decorated", "stdlib_cached"],
+    ids=["naive", "caching", "decorated", "stdlib_cached"],
 )
 def fib(request: pytest.FixtureRequest) -> Callable[[int], int]:
     """Yield a fibonacci function for each implementation."""
@@ -21,6 +22,8 @@ def fib(request: pytest.FixtureRequest) -> Callable[[int], int]:
         return caching_fibonacci()
     if request.param == "decorated":
         return decorated_fibonacci
+    if request.param == "stdlib_cached":
+        return stdlib_cached_fibonacci
     raise ValueError(f"Unknown fibonacci variant: {request.param!r}")
 
 

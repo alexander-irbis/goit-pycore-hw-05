@@ -60,3 +60,13 @@ def decorated_fibonacci(n: int) -> int:
     if n < 2:
         return n
     return decorated_fibonacci(n - 1) + decorated_fibonacci(n - 2)
+
+
+@functools.cache
+def stdlib_cached_fibonacci(n: int) -> int:
+    """Return the n-th Fibonacci number (memoized via functools.cache)."""
+    if n < 0:
+        raise ValueError(f"n must be non-negative, got {n}")
+    if n < 2:
+        return n
+    return stdlib_cached_fibonacci(n - 1) + stdlib_cached_fibonacci(n - 2)

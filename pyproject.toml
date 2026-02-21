@@ -12,6 +12,7 @@ packages = [{ include = "goit_pycore_hw_05", from = "src" }]
 [tool.poetry.group.dev.dependencies]
 pytest = "^8.0.0"
 ruff = "^0"
+matplotlib = "^3.10.8"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -87,6 +87,10 @@ mechanism: `functools.cache` (C-level dict, 63 ns) is the fastest, followed by
 plain `dict` lookups (`caching` and `generator_cached`, ~100 ns), and the
 `@memoize` wrapper is slowest due to tuple-key construction per call (247 ns).
 
+![Small n](charts/small_n_(n=25).png)
+![Large n cold](charts/large_n_(n=5000,_cold).png)
+![Large n warm](charts/large_n_(n=5000,_warm).png)
+
 #### Recursion depth
 
 All recursive variants (`naive`, `caching`, `decorated`, `stdlib_cached`) are
@@ -138,3 +142,5 @@ signature forces three extra operations on every call:
 So each call creates intermediate tuple objects and does a dict lookup by tuple,
 whereas `caching_fibonacci` does a direct `cache[n]` with an `int` key (no
 allocations), and `functools.cache` does the same at C level.
+
+![Sequence](charts/sequence_f(0)..f(4999).png)

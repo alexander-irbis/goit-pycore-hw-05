@@ -85,3 +85,27 @@ def fibonacci_generator() -> Iterator[int]:
     while True:
         yield a
         a, b = b, a + b
+
+
+def generator_cached_fibonacci() -> Callable[[int], int]:
+    """Return a Fibonacci function that uses a generator to fill its cache.
+
+    Combines the best of both worlds: random access by index (like the
+    memoized variants) with the efficient sequential generation of the
+    generator.  When F(n) is requested and not yet cached, the internal
+    generator advances to fill all values up to n.
+    """
+    cache: dict[int, int] = {}
+    gen = fibonacci_generator()
+    last_index = -1
+
+    def fibonacci(n: int) -> int:
+        nonlocal last_index
+        if n < 0:
+            raise ValueError(f"n must be non-negative, got {n}")
+        while last_index < n:
+            last_index += 1
+            cache[last_index] = next(gen)
+        return cache[n]
+
+    return fibonacci

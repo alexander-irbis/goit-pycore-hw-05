@@ -7,6 +7,7 @@ from goit_pycore_hw_05.fibonacci import (
     caching_fibonacci,
     decorated_fibonacci,
     fibonacci_generator,
+    generator_cached_fibonacci,
     naive_fibonacci,
     stdlib_cached_fibonacci,
 )
@@ -15,8 +16,8 @@ FIRST_16 = [0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233, 377, 610]
 
 
 @pytest.fixture(
-    params=["naive", "caching", "decorated", "stdlib_cached"],
-    ids=["naive", "caching", "decorated", "stdlib_cached"],
+    params=["naive", "caching", "decorated", "stdlib_cached", "generator_cached"],
+    ids=["naive", "caching", "decorated", "stdlib_cached", "generator_cached"],
 )
 def fib(request: pytest.FixtureRequest) -> Callable[[int], int]:
     """Yield a fibonacci function for each implementation."""
@@ -28,6 +29,8 @@ def fib(request: pytest.FixtureRequest) -> Callable[[int], int]:
         return decorated_fibonacci
     if request.param == "stdlib_cached":
         return stdlib_cached_fibonacci
+    if request.param == "generator_cached":
+        return generator_cached_fibonacci()
     raise ValueError(f"Unknown fibonacci variant: {request.param!r}")
 
 

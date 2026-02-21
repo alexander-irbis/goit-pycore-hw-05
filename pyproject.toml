@@ -20,6 +20,9 @@ testpaths = ["tests"]
 target-version = "py314"
 line-length = 88
 
+[tool.ruff.lint]
+select = ["E", "W", "F", "N", "I"]
+
 [build-system]
 requires = ["poetry-core>=1.8.0"]
 build-backend = "poetry.core.masonry.api"

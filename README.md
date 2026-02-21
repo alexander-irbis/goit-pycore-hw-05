@@ -144,3 +144,19 @@ whereas `caching_fibonacci` does a direct `cache[n]` with an `int` key (no
 allocations), and `functools.cache` does the same at C level.
 
 ![Sequence](charts/sequence_f(0)..f(4999).png)
+
+#### Takeaway
+
+`functools.cache` is both the fastest and the simplest memoization approach —
+a single decorator, no boilerplate, C-level performance.  It is the right
+default choice as long as recursion depth is not a concern.
+
+When the recursion limit becomes a constraint (large n), it is better to switch
+to an iterative computation (like `fibonacci_generator`) rather than raise
+`sys.setrecursionlimit`.  Given that the task assumes sufficient memory (every
+recursive memoized variant already stores all intermediate values), the fastest
+approach for random access is to materialize the generator into a `list` and use
+it directly.  Index-based access (`list[i]`) is cheaper than key-based lookup
+(`dict[n]`), and a sorted list enables iteration over ranges in both directions,
+binary search, slicing, and other operations that a dict does not support
+efficiently.

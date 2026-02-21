@@ -10,6 +10,7 @@ Expected log format::
 """
 
 import argparse
+import re
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import datetime
@@ -29,16 +30,17 @@ class _Theme(NamedTuple):
     error: str
     broken: str
     timestamp: str
+    numeric: str
     reset: str
 
 
 def _theme(colorize: bool) -> _Theme:
     if not colorize:
-        return _Theme("", "", "", "", "", "", "")
+        return _Theme("", "", "", "", "", "", "", "")
     try:
         from colorama import Fore, Style, just_fix_windows_console
     except ImportError:
-        return _Theme("", "", "", "", "", "", "")
+        return _Theme("", "", "", "", "", "", "", "")
     just_fix_windows_console()
     return _Theme(
         debug=Fore.CYAN,
@@ -47,8 +49,12 @@ def _theme(colorize: bool) -> _Theme:
         error=Fore.RED,
         broken=Fore.MAGENTA,
         timestamp=Style.DIM,
+        numeric=Style.BRIGHT + Fore.WHITE,
         reset=Style.RESET_ALL,
     )
+
+
+_NUMERIC_TOKEN_RE = re.compile(r"\S*\d\S*")
 
 
 @dataclass(frozen=True, slots=True)
@@ -134,6 +140,16 @@ def load_logs(path: Path) -> Iterator[LogToken]:
         yield from parse_lines(iter_lines(f))
 
 
+def _highlight_numbers(text: str, theme: _Theme) -> str:
+    """Wrap words containing digits with the numeric color."""
+    if not theme.numeric:
+        return text
+    return _NUMERIC_TOKEN_RE.sub(
+        lambda m: f"{theme.numeric}{m.group()}{theme.reset}",
+        text,
+    )
+
+
 def _format_token(token: LogToken, theme: _Theme) -> str:
     """Format a single token for display."""
     if isinstance(token, ParseError):
@@ -147,10 +163,11 @@ def _format_token(token: LogToken, theme: _Theme) -> str:
         "WARNING": theme.warning,
         "ERROR": theme.error,
     }.get(token.level, "")
+    message = _highlight_numbers(token.message, theme)
     return (
         f"{theme.timestamp}{token.timestamp}{theme.reset} "
         f"{level_color}{token.level:<7s}{theme.reset} "
-        f"{token.message}"
+        f"{message}"
     )
 
 

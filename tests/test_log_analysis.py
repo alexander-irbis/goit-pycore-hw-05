@@ -8,6 +8,7 @@ from goit_pycore_hw_05.log_analysis import (
     LogEntry,
     ParseError,
     _format_token,
+    _highlight_numbers,
     _theme,
     filter_by_level,
     iter_lines,
@@ -251,3 +252,37 @@ def test_format_token_level_alignment():
         r.index(parse_log_line(raw).message) for r, raw in zip(results, SAMPLE_LINES)
     ]
     assert len(set(msg_starts)) == 1
+
+
+# -- _highlight_numbers --------------------------------------------------------
+
+
+def test_highlight_numbers_no_color_passthrough():
+    assert (
+        _highlight_numbers("Disk usage above 80%.", NO_COLOR) == "Disk usage above 80%."
+    )
+
+
+def test_highlight_numbers_wraps_only_numeric_token():
+    theme = _theme(colorize=True)
+    n, r = theme.numeric, theme.reset
+    result = _highlight_numbers("Disk usage above 80%.", theme)
+    assert result == f"Disk usage above {n}80%.{r}"
+
+
+def test_highlight_numbers_multiple_tokens():
+    theme = _theme(colorize=True)
+    n, r = theme.numeric, theme.reset
+    result = _highlight_numbers("id=2d9a and port 8080 open", theme)
+    assert result == f"{n}id=2d9a{r} and port {n}8080{r} open"
+
+
+def test_highlight_numbers_no_digits():
+    theme = _theme(colorize=True)
+    assert _highlight_numbers("no numbers here", theme) == "no numbers here"
+
+
+def test_highlight_numbers_every_open_has_matching_reset():
+    theme = _theme(colorize=True)
+    result = _highlight_numbers("a 1 b 2x c 3.14 d", theme)
+    assert result.count(theme.numeric) == result.count(theme.reset)

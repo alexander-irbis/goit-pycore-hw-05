@@ -7,6 +7,8 @@ import pytest
 from goit_pycore_hw_05.log_analysis import (
     LogEntry,
     ParseError,
+    _format_token,
+    _theme,
     filter_by_level,
     iter_lines,
     load_logs,
@@ -200,3 +202,52 @@ def test_load_logs_matches_sample_data_file():
     assert all(isinstance(t, LogEntry) for t in tokens)
     assert tokens[0].level == "INFO"
     assert tokens[-1].message == "Scheduled maintenance."
+
+
+# -- _theme / _format_token ----------------------------------------------------
+
+NO_COLOR = _theme(colorize=False)
+
+
+def test_theme_no_color_returns_empty_strings():
+    assert all(v == "" for v in NO_COLOR)
+
+
+def test_theme_colorize_returns_ansi_codes():
+    theme = _theme(colorize=True)
+    assert all(v != "" for v in theme)
+    assert "\x1b[" in theme.error  # ANSI escape
+
+
+def test_format_token_log_entry_no_color():
+    entry = parse_log_line("2024-01-22 08:30:01 INFO User logged in.")
+    result = _format_token(entry, NO_COLOR)
+    assert "2024-01-22 08:30:01" in result
+    assert "INFO" in result
+    assert "User logged in." in result
+
+
+def test_format_token_parse_error_no_color():
+    err = ParseError(line_no=5, raw="garbage", reason="bad format")
+    result = _format_token(err, NO_COLOR)
+    assert "[line 5]" in result
+    assert "PARSE ERROR" in result
+    assert "bad format" in result
+
+
+def test_format_token_log_entry_with_color():
+    theme = _theme(colorize=True)
+    entry = parse_log_line("2024-01-22 09:00:45 ERROR Fail.")
+    result = _format_token(entry, theme)
+    assert "\x1b[" in result  # contains ANSI codes
+    assert "ERROR" in result
+    assert "Fail." in result
+
+
+def test_format_token_level_alignment():
+    results = [_format_token(parse_log_line(line), NO_COLOR) for line in SAMPLE_LINES]
+    # message column starts at the same position for all entries
+    msg_starts = [
+        r.index(parse_log_line(raw).message) for r, raw in zip(results, SAMPLE_LINES)
+    ]
+    assert len(set(msg_starts)) == 1

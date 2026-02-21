@@ -14,10 +14,41 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import TextIO
+from typing import NamedTuple, TextIO
 
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
 FILTER_LEVELS = (*LOG_LEVELS, "BROKEN")
+
+
+class _Theme(NamedTuple):
+    """Semantic color theme for log output."""
+
+    debug: str
+    info: str
+    warning: str
+    error: str
+    broken: str
+    timestamp: str
+    reset: str
+
+
+def _theme(colorize: bool) -> _Theme:
+    if not colorize:
+        return _Theme("", "", "", "", "", "", "")
+    try:
+        from colorama import Fore, Style, just_fix_windows_console
+    except ImportError:
+        return _Theme("", "", "", "", "", "", "")
+    just_fix_windows_console()
+    return _Theme(
+        debug=Fore.CYAN,
+        info=Fore.GREEN,
+        warning=Fore.YELLOW,
+        error=Fore.RED,
+        broken=Fore.MAGENTA,
+        timestamp=Style.DIM,
+        reset=Style.RESET_ALL,
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,6 +134,26 @@ def load_logs(path: Path) -> Iterator[LogToken]:
         yield from parse_lines(iter_lines(f))
 
 
+def _format_token(token: LogToken, theme: _Theme) -> str:
+    """Format a single token for display."""
+    if isinstance(token, ParseError):
+        return (
+            f"{theme.broken}[line {token.line_no}] "
+            f"PARSE ERROR: {token.reason}{theme.reset}"
+        )
+    level_color = {
+        "DEBUG": theme.debug,
+        "INFO": theme.info,
+        "WARNING": theme.warning,
+        "ERROR": theme.error,
+    }.get(token.level, "")
+    return (
+        f"{theme.timestamp}{token.timestamp}{theme.reset} "
+        f"{level_color}{token.level:<7s}{theme.reset} "
+        f"{token.message}"
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Analyse log files.")
     parser.add_argument("logfile", type=Path, help="path to the log file")
@@ -112,17 +163,21 @@ def main() -> None:
         type=str.lower,
         help="show only entries of this level",
     )
+    parser.add_argument(
+        "--no-color",
+        action="store_true",
+        help="disable colored output",
+    )
     args = parser.parse_args()
+
+    theme = _theme(not args.no_color)
 
     tokens = load_logs(args.logfile)
     if args.level:
         tokens = filter_by_level(tokens, args.level)
 
     for token in tokens:
-        if isinstance(token, ParseError):
-            print(f"[line {token.line_no}] PARSE ERROR: {token.reason}")
-        else:
-            print(f"{token.timestamp} {token.level} {token.message}")
+        print(_format_token(token, theme))
 
 
 if __name__ == "__main__":

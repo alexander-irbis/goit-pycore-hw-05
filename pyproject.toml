@@ -13,6 +13,7 @@ packages = [{ include = "goit_pycore_hw_05", from = "src" }]
 pytest = "^8.0.0"
 ruff = "^0"
 matplotlib = "^3.10.8"
+colorama = "^0.4.6"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

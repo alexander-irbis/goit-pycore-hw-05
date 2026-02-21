@@ -2,15 +2,26 @@ from collections.abc import Callable
 
 import pytest
 
-from goit_pycore_hw_05.fibonacci import caching_fibonacci, naive_fibonacci
+from goit_pycore_hw_05.fibonacci import (
+    caching_fibonacci,
+    decorated_fibonacci,
+    naive_fibonacci,
+)
 
 
-@pytest.fixture(params=["naive", "caching"], ids=["naive", "caching"])
+@pytest.fixture(
+    params=["naive", "caching", "decorated"],
+    ids=["naive", "caching", "decorated"],
+)
 def fib(request: pytest.FixtureRequest) -> Callable[[int], int]:
     """Yield a fibonacci function for each implementation."""
     if request.param == "naive":
         return naive_fibonacci
-    return caching_fibonacci()
+    if request.param == "caching":
+        return caching_fibonacci()
+    if request.param == "decorated":
+        return decorated_fibonacci
+    raise ValueError(f"Unknown fibonacci variant: {request.param!r}")
 
 
 # -- Shared correctness tests (run for both implementations) ------------------

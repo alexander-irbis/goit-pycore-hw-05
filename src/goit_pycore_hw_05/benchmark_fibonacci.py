@@ -122,9 +122,15 @@ def _plot_charts(results: dict[str, dict[str, float]]) -> None:
         data: dict[str, float],
         title: str,
         filename: str,
+        *,
+        sort: bool = True,
     ) -> None:
-        labels = list(data.keys())
-        values = [_to_us(v) for v in data.values()]
+        if sort:
+            items = sorted(data.items(), key=lambda kv: kv[1], reverse=True)
+        else:
+            items = list(data.items())
+        labels = [k for k, _ in items]
+        values = [_to_us(v) for _, v in items]
 
         fig, ax = plt.subplots(figsize=(10, max(4, len(labels) * 0.7)))
         bars = ax.barh(labels, values, color=bar_color)
@@ -150,7 +156,8 @@ def _plot_charts(results: dict[str, dict[str, float]]) -> None:
 
     for section_name, data in results.items():
         filename = section_name.replace(" ", "_").lower() + ".png"
-        _save_bar_chart(data, section_name, filename)
+        is_sequence = section_name.startswith("Sequence")
+        _save_bar_chart(data, section_name, filename, sort=not is_sequence)
 
 
 def main() -> None:
@@ -243,6 +250,8 @@ def main() -> None:
     print()
 
     section = {}
+
+    # -- generator: pure iteration, no cache ---
     section["generator (islice)"] = _bench_seq(
         "generator (islice)",
         lambda: list(islice(fibonacci_generator(), SEQ_N)),
@@ -250,6 +259,7 @@ def main() -> None:
         iterations=100,
     )
 
+    # -- caching: cold / warm ---
     def _caching_seq() -> list[int]:
         fib = caching_fibonacci()
         return [fib(i) for i in range(SEQ_N)]
@@ -267,12 +277,33 @@ def main() -> None:
         iterations=100,
     )
 
+    # -- generator_cached: cold / warm ---
+    def _gen_cached_seq() -> list[int]:
+        fib = generator_cached_fibonacci()
+        return [fib(i) for i in range(SEQ_N)]
+
+    section["gen_cached (cold)"] = _bench_seq(
+        "gen_cached (cold)", _gen_cached_seq, SEQ_N, iterations=100
+    )
+
+    gen_cached_warm = generator_cached_fibonacci()
+    gen_cached_warm(SEQ_N - 1)
+    section["gen_cached (warm)"] = _bench_seq(
+        "gen_cached (warm)",
+        lambda: [gen_cached_warm(i) for i in range(SEQ_N)],
+        SEQ_N,
+        iterations=100,
+    )
+
+    # -- decorated: warm only (singleton) ---
     section["decorated (warm)"] = _bench_seq(
         "decorated (warm)",
         lambda: [decorated_fibonacci(i) for i in range(SEQ_N)],
         SEQ_N,
         iterations=100,
     )
+
+    # -- stdlib_cached: warm only (singleton) ---
     section["stdlib_cached (warm)"] = _bench_seq(
         "stdlib_cached (warm)",
         lambda: [stdlib_cached_fibonacci(i) for i in range(SEQ_N)],
@@ -280,22 +311,6 @@ def main() -> None:
         iterations=100,
     )
 
-    def _gen_cached_seq() -> list[int]:
-        fib = generator_cached_fibonacci()
-        return [fib(i) for i in range(SEQ_N)]
-
-    section["gen_cached (cold)"] = _bench_seq(
-        "generator_cached (cold)", _gen_cached_seq, SEQ_N, iterations=100
-    )
-
-    gen_cached_warm = generator_cached_fibonacci()
-    gen_cached_warm(SEQ_N - 1)
-    section["gen_cached (warm)"] = _bench_seq(
-        "generator_cached (warm)",
-        lambda: [gen_cached_warm(i) for i in range(SEQ_N)],
-        SEQ_N,
-        iterations=100,
-    )
     results[f"Sequence F(0)..F({SEQ_N - 1})"] = section
 
     print()

@@ -13,6 +13,7 @@ from goit_pycore_hw_05.log_analysis import (
     _highlight_numbers,
     _theme,
     filter_by_level,
+    filter_by_severity,
     iter_lines,
     load_logs,
     parse_lines,
@@ -174,6 +175,48 @@ def test_filter_by_level_broken():
     result = list(filter_by_level(tokens, "broken"))
     assert len(result) == 1
     assert isinstance(result[0], ParseError)
+
+
+# -- filter_by_severity --------------------------------------------------------
+
+
+def test_filter_by_severity_warning_and_above():
+    entries = [parse_log_line(line) for line in SAMPLE_LINES]
+    result = list(filter_by_severity(entries, "warning"))
+    assert len(result) == 3
+    levels = {e.level for e in result if isinstance(e, LogEntry)}
+    assert levels == {"WARNING", "ERROR"}
+
+
+def test_filter_by_severity_debug_passes_all():
+    entries = [parse_log_line(line) for line in SAMPLE_LINES]
+    assert list(filter_by_severity(entries, "debug")) == entries
+
+
+def test_filter_by_severity_error_only_errors():
+    entries = [parse_log_line(line) for line in SAMPLE_LINES]
+    result = list(filter_by_severity(entries, "error"))
+    assert len(result) == 2
+    assert all(isinstance(e, LogEntry) and e.level == "ERROR" for e in result)
+
+
+def test_filter_by_severity_case_insensitive():
+    entries = [parse_log_line(line) for line in SAMPLE_LINES]
+    assert list(filter_by_severity(entries, "WARNING")) == list(
+        filter_by_severity(entries, "warning")
+    )
+
+
+def test_filter_by_severity_passes_parse_errors():
+    tokens = [
+        parse_log_line("2024-01-22 08:30:01 DEBUG OK."),
+        ParseError(line_no=2, raw="garbage", reason="bad format"),
+        parse_log_line("2024-01-22 09:00:45 ERROR Fail."),
+    ]
+    result = list(filter_by_severity(tokens, "error"))
+    assert len(result) == 2
+    assert isinstance(result[0], ParseError)
+    assert isinstance(result[1], LogEntry)
 
 
 # -- load_logs (integration) ---------------------------------------------------
@@ -340,10 +383,10 @@ def test_format_stats_no_color():
     assert result == (
         "Рівень логування | Кількість\n"
         "-----------------|----------\n"
-        "DEBUG            | 3\n"
-        "INFO             | 4\n"
-        "WARNING          | 1\n"
         "ERROR            | 2\n"
+        "WARNING          | 1\n"
+        "INFO             | 4\n"
+        "DEBUG            | 3\n"
         "BROKEN           | 1\n"
         "TOTAL            | 11"
     )
@@ -365,10 +408,10 @@ def test_format_stats_with_color():
     assert result == (
         "Рівень логування | Кількість\n"
         "-----------------|----------\n"
-        f"{t.debug}{'DEBUG':<16s}{t.reset} | 1\n"
-        f"{t.info}{'INFO':<16s}{t.reset} | 2\n"
-        f"{t.warning}{'WARNING':<16s}{t.reset} | 0\n"
         f"{t.error}{'ERROR':<16s}{t.reset} | 0\n"
+        f"{t.warning}{'WARNING':<16s}{t.reset} | 0\n"
+        f"{t.info}{'INFO':<16s}{t.reset} | 2\n"
+        f"{t.debug}{'DEBUG':<16s}{t.reset} | 1\n"
         f"{t.broken}{'BROKEN':<16s}{t.reset} | 0\n"
         f"{'TOTAL':<16s} | 3"
     )

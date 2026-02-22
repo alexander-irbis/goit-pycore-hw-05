@@ -134,6 +134,23 @@ def filter_by_level(
             yield token
 
 
+def filter_by_severity(
+    entries: Iterable[LogToken],
+    min_level: str,
+) -> Iterator[LogToken]:
+    """Yield log entries at *min_level* or higher severity.
+
+    Severity order follows ``LOG_LEVELS``.  ``ParseError`` tokens are
+    always passed through.
+    """
+    threshold = LOG_LEVELS.index(min_level.upper())
+    for token in entries:
+        if isinstance(token, ParseError):
+            yield token
+        elif LOG_LEVELS.index(token.level) >= threshold:
+            yield token
+
+
 def load_logs(path: Path) -> Iterator[LogToken]:
     """Read and parse all log tokens from *path*."""
     with path.open() as f:
@@ -160,7 +177,7 @@ class TokenCounter:
         return sum(self.counts.values())
 
 
-_STATS_LEVELS = (*LOG_LEVELS, "BROKEN")
+_STATS_LEVELS = (*reversed(LOG_LEVELS), "BROKEN")
 
 
 def _format_stats(counts: dict[str, int], total: int, theme: _Theme) -> str:
@@ -218,11 +235,18 @@ def _format_token(token: LogToken, theme: _Theme) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Analyse log files.")
     parser.add_argument("logfile", type=Path, help="path to the log file")
-    parser.add_argument(
+    filtering = parser.add_mutually_exclusive_group()
+    filtering.add_argument(
         "--level",
         choices=[lv.lower() for lv in FILTER_LEVELS],
         type=str.lower,
         help="show only entries of this level",
+    )
+    filtering.add_argument(
+        "--severity",
+        choices=[lv.lower() for lv in LOG_LEVELS],
+        type=str.lower,
+        help="show entries at this level or higher",
     )
     parser.add_argument(
         "--no-color",
@@ -236,6 +260,8 @@ def main() -> None:
     tokens = load_logs(args.logfile)
     if args.level:
         tokens = filter_by_level(tokens, args.level)
+    elif args.severity:
+        tokens = filter_by_severity(tokens, args.severity)
 
     counter = TokenCounter(tokens)
     for token in counter:

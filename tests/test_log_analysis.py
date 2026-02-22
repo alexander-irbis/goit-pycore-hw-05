@@ -5,9 +5,12 @@ from pathlib import Path
 import pytest
 
 from goit_pycore_hw_05.log_analysis import (
+    _STATS_HEIGHT,
     LogEntry,
     ParseError,
     TokenCounter,
+    _draw_table,
+    _erase_table,
     _format_stats,
     _format_token,
     _highlight_numbers,
@@ -559,3 +562,39 @@ def test_simulate_lines_preserves_line_numbers(tmp_path, monkeypatch):
 
     result = list(simulate_lines(log_file))
     assert [line_no for line_no, _ in result] == [1, 2, 3]
+
+
+# -- _erase_table / _draw_table ------------------------------------------------
+
+
+def test_stats_height_matches_format_stats():
+    counts = {"DEBUG": 0, "INFO": 0, "WARNING": 0, "ERROR": 0, "BROKEN": 0}
+    table = _format_stats(counts, 0, NO_COLOR)
+    # _STATS_HEIGHT = table lines + 1 leading blank line
+    assert _STATS_HEIGHT == table.count("\n") + 2
+
+
+def test_erase_table_writes_ansi_sequence():
+    buf = StringIO()
+    _erase_table(buf)
+    assert buf.getvalue() == f"\033[{_STATS_HEIGHT}A\033[J"
+
+
+def test_draw_table_writes_blank_line_plus_stats():
+    counts = {"DEBUG": 1, "INFO": 2, "WARNING": 0, "ERROR": 0}
+    buf = StringIO()
+    _draw_table(counts, 3, NO_COLOR, buf)
+    output = buf.getvalue()
+    assert output.startswith("\n")
+    assert output.endswith("\n")
+    # content between leading \n and trailing \n is _format_stats output
+    assert output[1:-1] == _format_stats(counts, 3, NO_COLOR)
+
+
+def test_draw_table_with_color():
+    theme = _theme(colorize=True)
+    counts = {"DEBUG": 1, "INFO": 2, "WARNING": 0, "ERROR": 0}
+    buf = StringIO()
+    _draw_table(counts, 3, theme, buf)
+    output = buf.getvalue()
+    assert output[1:-1] == _format_stats(counts, 3, theme)

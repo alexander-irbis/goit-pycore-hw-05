@@ -220,6 +220,8 @@ class TokenCounter:
 
 
 _STATS_LEVELS = (*reversed(LOG_LEVELS), "BROKEN")
+# leading blank line + header + separator + 5 levels + TOTAL
+_STATS_HEIGHT = len(_STATS_LEVELS) + 4
 
 
 def _format_stats(counts: dict[str, int], total: int, theme: _Theme) -> str:
@@ -241,6 +243,19 @@ def _format_stats(counts: dict[str, int], total: int, theme: _Theme) -> str:
         lines.append(f"{color}{level:<16s}{theme.reset} | {count}")
     lines.append(f"{'TOTAL':<16s} | {total}")
     return "\n".join(lines)
+
+
+def _erase_table(file: TextIO) -> None:
+    """Move cursor up over the stats table and erase to end of screen."""
+    file.write(f"\033[{_STATS_HEIGHT}A\033[J")
+
+
+def _draw_table(
+    counts: dict[str, int], total: int, theme: _Theme, file: TextIO
+) -> None:
+    """Write the stats table (with a leading blank line) to *file*."""
+    file.write("\n" + _format_stats(counts, total, theme) + "\n")
+    file.flush()
 
 
 def _highlight_numbers(text: str, theme: _Theme) -> str:
@@ -304,8 +319,9 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    theme = _theme(not args.no_color)
-    streaming = args.follow or args.simulate
+    colorize = not args.no_color
+    theme = _theme(colorize)
+    live_table = colorize and sys.stdout.isatty()
 
     try:
         if args.follow:
@@ -320,13 +336,15 @@ def main() -> None:
         elif args.severity:
             tokens = filter_by_severity(tokens, args.severity)
 
-        if streaming:
-            for token in tokens:
-                print(_format_token(token, theme))
-        else:
-            counter = TokenCounter(tokens)
-            for token in counter:
-                print(_format_token(token, theme))
+        counter = TokenCounter(tokens)
+        table_drawn = False
+        for token in counter:
+            if live_table and table_drawn:
+                _erase_table(sys.stdout)
+            print(_format_token(token, theme))
+            if live_table:
+                _draw_table(counter.counts, counter.total, theme, sys.stdout)
+                table_drawn = True
     except KeyboardInterrupt:
         print()
         return
@@ -334,7 +352,7 @@ def main() -> None:
         print(f"error: {exc}", file=sys.stderr)
         raise SystemExit(1) from exc
 
-    if not streaming:
+    if not live_table:
         print()
         print(_format_stats(counter.counts, counter.total, theme))
 

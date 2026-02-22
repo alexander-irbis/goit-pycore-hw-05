@@ -331,14 +331,16 @@ def main() -> None:
         else:
             tokens = load_logs(args.logfile)
 
-        if args.level:
-            tokens = filter_by_level(tokens, args.level)
-        elif args.severity:
-            tokens = filter_by_severity(tokens, args.severity)
-
         counter = TokenCounter(tokens)
+
+        visible: Iterable[LogToken] = counter
+        if args.level:
+            visible = filter_by_level(counter, args.level)
+        elif args.severity:
+            visible = filter_by_severity(counter, args.severity)
+
         table_drawn = False
-        for token in counter:
+        for token in visible:
             if live_table and table_drawn:
                 _erase_table(sys.stdout)
             print(_format_token(token, theme))

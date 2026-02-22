@@ -202,14 +202,15 @@ The processing pipeline is a chain of lazy iterators — no intermediate lists
 are materialized:
 
 ```
-file -> iter_lines -> parse_lines -> filter_by_level/severity -> TokenCounter -> output
+file -> iter_lines -> parse_lines -> TokenCounter -> filter_by_level/severity -> output
 ```
 
 Each line is either parsed into a `LogEntry` (frozen dataclass) or wrapped as a
 `ParseError`.  The union type `LogToken = LogEntry | ParseError` flows through
 the entire pipeline.  `TokenCounter` is a pass-through iterator that counts
 tokens by level as they stream through, feeding the stats table without
-buffering.
+buffering.  It sits before the filter so the stats table always reflects the
+full file, regardless of which entries are displayed.
 
 #### Features
 

@@ -182,14 +182,76 @@ amounts, where exact decimal arithmetic matters — `Decimal` gives
 
 ### Task #3: log analysis
 
-A CLI script that reads a log file and optionally filters entries by level.
+A CLI tool that reads a log file, parses each line into structured records,
+displays them with syntax highlighting, and prints a live-updating statistics
+table at the bottom of the output.
 
 ```bash
-poetry run python -m goit_pycore_hw_05.log_analysis server.log
-poetry run python -m goit_pycore_hw_05.log_analysis server.log --level error
+poetry run python -m goit_pycore_hw_05.log_analysis data/sample.log
+poetry run python -m goit_pycore_hw_05.log_analysis data/server.log --level error
+poetry run python -m goit_pycore_hw_05.log_analysis data/server.log --severity warning
+poetry run python -m goit_pycore_hw_05.log_analysis data/sample.log --simulate
+poetry run python -m goit_pycore_hw_05.log_analysis data/sample.log --follow
 ```
 
 Log format: `YYYY-MM-DD HH:MM:SS LEVEL Message text.`
 
+#### Architecture
+
+The processing pipeline is a chain of lazy iterators — no intermediate lists
+are materialized:
+
+```
+file -> iter_lines -> parse_lines -> filter_by_level/severity -> TokenCounter -> output
+```
+
+Each line is either parsed into a `LogEntry` (frozen dataclass) or wrapped as a
+`ParseError`.  The union type `LogToken = LogEntry | ParseError` flows through
+the entire pipeline.  `TokenCounter` is a pass-through iterator that counts
+tokens by level as they stream through, feeding the stats table without
+buffering.
+
+#### Features
+
+| Feature | Description |
+|---|---|
+| `--level LEVEL` | Show only entries of the given level (`debug`, `info`, `warning`, `error`, `broken`) |
+| `--severity LEVEL` | Show entries at the given level or higher (e.g. `--severity warning` shows WARNING + ERROR) |
+| `--follow` / `-f` | Watch the file for new appended lines (like `tail -f`) |
+| `--simulate` | Replay the file with random delays, simulating a live log stream |
+| `--no-color` | Disable colored output |
+| Live stats table | Stats table floats at the bottom, updating after each token via ANSI cursor control |
+| Numeric highlighting | Words containing digits are highlighted in the log message |
+| Graceful error handling | Missing files and access errors produce a clean message, not a traceback |
+
+`--level` and `--severity` are mutually exclusive.  `--follow` and `--simulate`
+are mutually exclusive.  The live stats table is automatically disabled when
+stdout is not a TTY or `--no-color` is set (falls back to printing the table
+once at the end).
+
+#### Live stats table
+
+The stats table stays pinned at the bottom of the terminal while log lines
+scroll above it.  The trick: before each new log line, the table is erased
+(ANSI cursor-up + clear-to-end), the log line is printed normally, and the
+table is redrawn with updated counts.  This works in both batch and streaming
+modes.
+
+```
+2024-01-22 08:30:01 INFO    User logged in successfully.
+2024-01-22 08:45:23 DEBUG   Attempting to connect to the database.
+2024-01-22 09:00:45 ERROR   Database connection failed.
+
+Рівень логування | Кількість
+-----------------|----------
+ERROR            | 1
+WARNING          | 0
+INFO             | 1
+DEBUG            | 1
+BROKEN           | 0
+TOTAL            | 3
+```
+
 - Module: `src/goit_pycore_hw_05/log_analysis.py`
 - Tests: `tests/test_log_analysis.py`
+- Sample data: `data/sample.log` (10 lines), `data/server.log` (500 lines, 4 broken)

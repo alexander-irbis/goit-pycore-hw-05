@@ -140,6 +140,50 @@ def load_logs(path: Path) -> Iterator[LogToken]:
         yield from parse_lines(iter_lines(f))
 
 
+class TokenCounter:
+    """Pass-through iterator that counts tokens by level as they flow through."""
+
+    def __init__(self, tokens: Iterable[LogToken]) -> None:
+        self._tokens = tokens
+        self.counts: dict[str, int] = {level: 0 for level in LOG_LEVELS}
+
+    def __iter__(self) -> Iterator[LogToken]:
+        for token in self._tokens:
+            if isinstance(token, ParseError):
+                self.counts["BROKEN"] = self.counts.get("BROKEN", 0) + 1
+            else:
+                self.counts[token.level] = self.counts.get(token.level, 0) + 1
+            yield token
+
+    @property
+    def total(self) -> int:
+        return sum(self.counts.values())
+
+
+_STATS_LEVELS = (*LOG_LEVELS, "BROKEN")
+
+
+def _format_stats(counts: dict[str, int], total: int, theme: _Theme) -> str:
+    """Format level counts as a summary table."""
+    level_color = {
+        "DEBUG": theme.debug,
+        "INFO": theme.info,
+        "WARNING": theme.warning,
+        "ERROR": theme.error,
+        "BROKEN": theme.broken,
+    }
+    lines = [
+        "Рівень логування | Кількість",
+        "-----------------|----------",
+    ]
+    for level in _STATS_LEVELS:
+        count = counts.get(level, 0)
+        color = level_color.get(level, "")
+        lines.append(f"{color}{level:<16s}{theme.reset} | {count}")
+    lines.append(f"{'TOTAL':<16s} | {total}")
+    return "\n".join(lines)
+
+
 def _highlight_numbers(text: str, theme: _Theme) -> str:
     """Wrap words containing digits with the numeric color."""
     if not theme.numeric:
@@ -193,8 +237,12 @@ def main() -> None:
     if args.level:
         tokens = filter_by_level(tokens, args.level)
 
-    for token in tokens:
+    counter = TokenCounter(tokens)
+    for token in counter:
         print(_format_token(token, theme))
+
+    print()
+    print(_format_stats(counter.counts, counter.total, theme))
 
 
 if __name__ == "__main__":

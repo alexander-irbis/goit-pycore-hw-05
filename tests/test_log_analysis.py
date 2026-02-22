@@ -7,6 +7,8 @@ import pytest
 from goit_pycore_hw_05.log_analysis import (
     LogEntry,
     ParseError,
+    TokenCounter,
+    _format_stats,
     _format_token,
     _highlight_numbers,
     _theme,
@@ -217,7 +219,7 @@ def test_theme_no_color_returns_empty_strings():
 def test_theme_colorize_returns_ansi_codes():
     theme = _theme(colorize=True)
     assert all(v != "" for v in theme)
-    assert "\x1b[" in theme.error  # ANSI escape
+    assert all("\x1b[" in v for v in theme)
 
 
 def test_format_token_log_entry_no_color():
@@ -238,11 +240,12 @@ def test_format_token_parse_error_no_color():
 
 def test_format_token_log_entry_with_color():
     theme = _theme(colorize=True)
+    t = theme
     entry = parse_log_line("2024-01-22 09:00:45 ERROR Fail.")
     result = _format_token(entry, theme)
-    assert "\x1b[" in result  # contains ANSI codes
-    assert "ERROR" in result
-    assert "Fail." in result
+    assert result == (
+        f"{t.timestamp}{entry.timestamp}{t.reset} {t.error}{'ERROR':<7s}{t.reset} Fail."
+    )
 
 
 def test_format_token_level_alignment():
@@ -286,3 +289,86 @@ def test_highlight_numbers_every_open_has_matching_reset():
     theme = _theme(colorize=True)
     result = _highlight_numbers("a 1 b 2x c 3.14 d", theme)
     assert result.count(theme.numeric) == result.count(theme.reset)
+
+
+# -- TokenCounter --------------------------------------------------------------
+
+
+def test_token_counter_counts_by_level():
+    tokens = [parse_log_line(line) for line in SAMPLE_LINES]
+    counter = TokenCounter(tokens)
+    result = list(counter)
+    assert len(result) == 10
+    assert counter.counts == {"DEBUG": 3, "INFO": 4, "WARNING": 1, "ERROR": 2}
+    assert counter.total == 10
+
+
+def test_token_counter_counts_broken():
+    tokens = [
+        parse_log_line("2024-01-22 08:30:01 INFO OK."),
+        ParseError(line_no=2, raw="garbage", reason="bad format"),
+        parse_log_line("2024-01-22 09:00:45 ERROR Fail."),
+    ]
+    counter = TokenCounter(tokens)
+    list(counter)
+    assert counter.counts["BROKEN"] == 1
+    assert counter.counts["INFO"] == 1
+    assert counter.counts["ERROR"] == 1
+    assert counter.total == 3
+
+
+def test_token_counter_empty():
+    counter = TokenCounter([])
+    list(counter)
+    assert counter.total == 0
+    assert all(v == 0 for v in counter.counts.values())
+
+
+def test_token_counter_yields_tokens_unchanged():
+    tokens = [parse_log_line(line) for line in SAMPLE_LINES[:3]]
+    counter = TokenCounter(tokens)
+    result = list(counter)
+    assert result == tokens
+
+
+# -- _format_stats -------------------------------------------------------------
+
+
+def test_format_stats_no_color():
+    counts = {"DEBUG": 3, "INFO": 4, "WARNING": 1, "ERROR": 2, "BROKEN": 1}
+    result = _format_stats(counts, 11, NO_COLOR)
+    assert result == (
+        "Рівень логування | Кількість\n"
+        "-----------------|----------\n"
+        "DEBUG            | 3\n"
+        "INFO             | 4\n"
+        "WARNING          | 1\n"
+        "ERROR            | 2\n"
+        "BROKEN           | 1\n"
+        "TOTAL            | 11"
+    )
+
+
+def test_format_stats_no_broken():
+    counts = {"DEBUG": 1, "INFO": 2, "WARNING": 0, "ERROR": 0}
+    result = _format_stats(counts, 3, NO_COLOR)
+    assert "BROKEN" in result
+    assert "BROKEN           | 0" in result
+    assert "TOTAL            | 3" in result
+
+
+def test_format_stats_with_color():
+    theme = _theme(colorize=True)
+    t = theme
+    counts = {"DEBUG": 1, "INFO": 2, "WARNING": 0, "ERROR": 0}
+    result = _format_stats(counts, 3, theme)
+    assert result == (
+        "Рівень логування | Кількість\n"
+        "-----------------|----------\n"
+        f"{t.debug}{'DEBUG':<16s}{t.reset} | 1\n"
+        f"{t.info}{'INFO':<16s}{t.reset} | 2\n"
+        f"{t.warning}{'WARNING':<16s}{t.reset} | 0\n"
+        f"{t.error}{'ERROR':<16s}{t.reset} | 0\n"
+        f"{t.broken}{'BROKEN':<16s}{t.reset} | 0\n"
+        f"{'TOTAL':<16s} | 3"
+    )

@@ -4,6 +4,7 @@ from goit_pycore_hw_05.assistant_bot import (
     BotUsageError,
     Contact,
     State,
+    _theme,
     add_phone,
     change_phone,
     handle_hello,
@@ -129,10 +130,14 @@ def test_help_can_be_colorized():
     inputs = iter(["help", "exit"])
     outputs: list[str] = []
     state = State(identity="testbot", phonebook={})
-    io = IO(input_fn=lambda prompt: next(inputs), output_fn=outputs.append)
+    io = IO(
+        input_fn=lambda prompt: next(inputs),
+        output_fn=outputs.append,
+        theme=_theme(True),
+    )
 
     commands = {"hello": handle_hello}
-    run(state=state, io=io, commands=commands, colorize=True)
+    run(state=state, io=io, commands=commands)
 
     # Colorized output should contain ANSI escape sequences.
     assert any("\x1b[" in line for line in outputs)

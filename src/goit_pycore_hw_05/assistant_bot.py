@@ -52,13 +52,6 @@ class State:
     )  # key is canonicalized name
 
 
-class IO(NamedTuple):
-    """I/O dependencies for the interactive loop (injectable for tests)."""
-
-    input_fn: Callable[[str], str]
-    output_fn: Callable[[str], None]
-
-
 class _Theme(NamedTuple):
     """Semantic color theme for console output."""
 
@@ -71,14 +64,17 @@ class _Theme(NamedTuple):
     reset: str
 
 
+_NO_COLOR = _Theme("", "", "", "", "", "", "")
+
+
 def _theme(colorize: bool) -> _Theme:
     if not colorize:
-        return _Theme("", "", "", "", "", "", "")
+        return _NO_COLOR
 
     try:
         from colorama import Fore, Style, just_fix_windows_console
     except ImportError:
-        return _Theme("", "", "", "", "", "", "")
+        return _NO_COLOR
 
     just_fix_windows_console()
     return _Theme(
@@ -90,6 +86,38 @@ def _theme(colorize: bool) -> _Theme:
         prompt_symbol=Fore.YELLOW,
         reset=Style.RESET_ALL,
     )
+
+
+class IO(NamedTuple):
+    """I/O dependencies for the interactive loop (injectable for tests)."""
+
+    input_fn: Callable[[str], str]
+    output_fn: Callable[[str], None]
+    theme: _Theme = _NO_COLOR
+
+
+def _handle_errors(handler: CommandHandler) -> CommandHandler:
+    """Wrap *handler* so errors are caught and printed instead of crashing.
+
+    This is the top-level error boundary for the interactive loop.
+    Domain errors get user-friendly prefixes; unexpected exceptions
+    are reported but the session continues.
+    """
+
+    def wrapper(*args: str, state: State, io: IO) -> None:
+        try:
+            handler(*args, state=state, io=io)
+        except BotUsageError as e:
+            io.output_fn(f"{io.theme.error}Invalid usage:{io.theme.reset} {e}")
+        except BotExecutionError as e:
+            io.output_fn(f"{io.theme.error}Error:{io.theme.reset} {e}")
+        except Exception as e:
+            io.output_fn(
+                f"{io.theme.error}Internal error:{io.theme.reset} {e}. "
+                "Please contact the developer."
+            )
+
+    return wrapper
 
 
 def format_prompt(state: State, theme: _Theme) -> str:
@@ -360,7 +388,7 @@ def _all_commands(commands: dict[str, CommandHandler]) -> dict[str, CommandHandl
 
 
 def iter_help_lines(
-    commands: dict[str, CommandHandler], *, colorize: bool = False
+    commands: dict[str, CommandHandler], *, io: IO = IO(lambda _: "", lambda _: None)
 ) -> list[str]:
     """Build formatted help lines for commands.
 
@@ -369,7 +397,8 @@ def iter_help_lines(
     - Use the first line of each handler's docstring as the description title
     """
 
-    theme = _theme(colorize)
+    theme = io.theme
+    colorize = theme != _NO_COLOR
 
     all_commands = _all_commands(commands)
 
@@ -393,14 +422,14 @@ def handle_help(
     state: State,
     io: IO,
     commands: dict[str, CommandHandler],
-    colorize: bool,
 ) -> None:
     """Internal implementation for the special `help [command]` command."""
 
-    theme = _theme(colorize)
+    theme = io.theme
+    colorize = theme != _NO_COLOR
 
     if not args:
-        for line in iter_help_lines(commands, colorize=colorize):
+        for line in iter_help_lines(commands, io=io):
             io.output_fn(line)
         return
 
@@ -434,16 +463,19 @@ def run(
     state: State,
     io: IO,
     commands: dict[str, CommandHandler],
-    colorize: bool = False,
 ) -> None:
     """Run the assistant bot interactive loop.
 
     Args:
         state: Domain state (identity + phonebook).
-        io: I/O functions (input/output), injectable for tests.
+        io: I/O functions (input/output + theme), injectable for tests.
     """
 
-    theme = _theme(colorize)
+    theme = io.theme
+    colorize = theme != _NO_COLOR
+    safe_commands = {
+        name: _handle_errors(handler) for name, handler in commands.items()
+    }
 
     prompt = format_prompt(state, theme)
 
@@ -486,32 +518,21 @@ def run(
         if cmd == "help":
             try:
                 handle_help(
-                    *argv[1:], state=state, io=io, commands=commands, colorize=colorize
+                    *argv[1:],
+                    state=state,
+                    io=io,
+                    commands=commands,
                 )
             except BotUsageError as e:
                 io.output_fn(f"{theme.error}Invalid usage:{theme.reset} {e}")
             continue
 
-        handler = commands.get(cmd)
+        handler = safe_commands.get(cmd)
         if handler is None:
             io.output_fn(f"{theme.error}Unknown command:{theme.reset} {' '.join(argv)}")
             continue
 
-        try:
-            handler(*argv[1:], state=state, io=io)
-        except BotUsageError as e:
-            io.output_fn(f"{theme.error}Invalid usage:{theme.reset} {e}")
-            continue
-        except BotExecutionError as e:
-            io.output_fn(f"{theme.error}Error:{theme.reset} {e}")
-            continue
-        except (TypeError, ValueError) as e:
-            # Internal fallback for unexpected handler issues (e.g. signature mismatch).
-            io.output_fn(
-                f"{theme.error}Internal error:{theme.reset} {e}. "
-                "Please contact the developer."
-            )
-            continue
+        handler(*argv[1:], state=state, io=io)
 
 
 def main() -> None:
@@ -528,9 +549,8 @@ def main() -> None:
 
     run(
         state=State(identity="SapiBot", phonebook={}),
-        io=IO(input_fn=input, output_fn=print),
+        io=IO(input_fn=input, output_fn=print, theme=_theme(not args.no_color)),
         commands=default_commands(),
-        colorize=not args.no_color,
     )
 
 

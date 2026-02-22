@@ -259,10 +259,55 @@ TOTAL            | 3
 
 ### Task #4: assistant bot (imported from hw-04)
 
-The assistant bot from `goit-pycore-hw-04` is imported as-is for use in
-this homework's Task #4.  Package imports were updated from
-`goit_pycore_hw_04` to `goit_pycore_hw_05`; minor formatting fixes were
-applied to match the current ruff configuration.
+The assistant bot from `goit-pycore-hw-04` is imported for use in this
+homework's Task #4.  Package imports were updated from
+`goit_pycore_hw_04` to `goit_pycore_hw_05`; the code was then refactored
+to improve the internal architecture.
+
+#### Refactoring changes (vs hw-04)
+
+| Change | Before | After |
+|---|---|---|
+| Theme location | `colorize: bool` threaded through `run()`, `handle_help()`, `iter_help_lines()`, `format_prompt()` | `theme` is a field of `IO` with a `_NO_COLOR` default; functions read `io.theme` |
+| Error handling | Inline `try/except` in the dispatch loop | `_handle_errors` helper wraps handler calls in `run()` |
+| Error scope | Caught `TypeError`, `ValueError` | Catches `BotUsageError`, `BotExecutionError` (domain errors) and `Exception` (unexpected errors) — the helper is the top-level error boundary for the interactive loop, so the session continues instead of crashing |
+
+#### Error handling: decorator vs helper vs inline
+
+The assignment asks for a decorator-based error handler.  This section
+documents the trade-offs of three approaches we considered.
+
+**Decorator on handler definitions** (`@_handle_errors` on `add_phone`,
+etc.) — the cleanest call site in `run()`, but breaks testability:
+tests that call handlers directly can no longer `except BotExecutionError`
+because the decorator swallows all exceptions.
+
+**Decorator applied in `run()`** (current implementation) — handlers
+stay clean, tests work, but the error handling is hidden behind
+`safe_commands = {name: _handle_errors(handler) ...}`.  Reading `run()`
+you see `handler(*argv[1:], ...)` with no `try/except` — the error
+boundary is invisible at the call site.
+
+**Helper function called explicitly** — the ideal middle ground:
+
+```python
+handler = commands.get(cmd)
+_handle_errors(handler, *argv[1:], state=state, io=io)
+```
+
+Error handling is visible at the call site.  Handlers remain clean
+functions that raise exceptions normally.  Tests call handlers directly.
+No wrapper dict, no closure.
+
+Explicit is better than implicit — and this matters *more* at scale,
+not less.  In large codebases, decorators and wrappers that hide
+control flow make it hard to trace who calls what with which arguments.
+IDEs lose the ability to follow the call chain, and developers spend
+time hunting through configuration layers and indirection just to
+understand what happens at a single call site.
+
+The current code uses the decorator approach (per the assignment), but
+for a real project the explicit helper call would be preferable.
 
 - Module: `src/goit_pycore_hw_05/assistant_bot.py`
 - Tests: `tests/test_assistant_bot_*.py`

@@ -14,10 +14,12 @@ from goit_pycore_hw_05.log_analysis import (
     _theme,
     filter_by_level,
     filter_by_severity,
+    follow_lines,
     iter_lines,
     load_logs,
     parse_lines,
     parse_log_line,
+    simulate_lines,
 )
 
 SAMPLE_LINES = [
@@ -415,3 +417,145 @@ def test_format_stats_with_color():
         f"{t.broken}{'BROKEN':<16s}{t.reset} | 0\n"
         f"{'TOTAL':<16s} | 3"
     )
+
+
+# -- follow_lines --------------------------------------------------------------
+
+
+def test_follow_lines_yields_appended_data(tmp_path):
+    import threading
+
+    log_file = tmp_path / "live.log"
+    log_file.write_text("")
+
+    collected: list[tuple[int, str]] = []
+
+    def writer():
+        import time
+
+        time.sleep(0.3)
+        with log_file.open("a") as f:
+            f.write("2024-01-22 08:30:01 INFO First line.\n")
+            f.flush()
+            time.sleep(0.3)
+            f.write("2024-01-22 08:30:02 ERROR Second line.\n")
+            f.flush()
+
+    t = threading.Thread(target=writer)
+    t.start()
+
+    for line_no, text in follow_lines(log_file, poll=0.1):
+        collected.append((line_no, text))
+        if len(collected) >= 2:
+            break
+
+    t.join(timeout=3)
+
+    assert len(collected) == 2
+    assert collected[0] == (1, "2024-01-22 08:30:01 INFO First line.")
+    assert collected[1] == (2, "2024-01-22 08:30:02 ERROR Second line.")
+
+
+def test_follow_lines_skips_blank_lines(tmp_path):
+    import threading
+
+    log_file = tmp_path / "live.log"
+    log_file.write_text("")
+
+    collected: list[tuple[int, str]] = []
+
+    def writer():
+        import time
+
+        time.sleep(0.3)
+        with log_file.open("a") as f:
+            f.write("\n\n2024-01-22 08:30:01 INFO After blanks.\n")
+            f.flush()
+
+    t = threading.Thread(target=writer)
+    t.start()
+
+    for line_no, text in follow_lines(log_file, poll=0.1):
+        collected.append((line_no, text))
+        if len(collected) >= 1:
+            break
+
+    t.join(timeout=3)
+
+    assert len(collected) == 1
+    assert collected[0] == (3, "2024-01-22 08:30:01 INFO After blanks.")
+
+
+def test_follow_lines_starts_after_existing_content(tmp_path):
+    import threading
+
+    log_file = tmp_path / "live.log"
+    log_file.write_text("2024-01-22 08:00:00 INFO Old line.\n")
+
+    collected: list[tuple[int, str]] = []
+
+    def writer():
+        import time
+
+        time.sleep(0.3)
+        with log_file.open("a") as f:
+            f.write("2024-01-22 09:00:00 INFO New line.\n")
+            f.flush()
+
+    t = threading.Thread(target=writer)
+    t.start()
+
+    for line_no, text in follow_lines(log_file, poll=0.1):
+        collected.append((line_no, text))
+        if len(collected) >= 1:
+            break
+
+    t.join(timeout=3)
+
+    assert len(collected) == 1
+    assert collected[0] == (2, "2024-01-22 09:00:00 INFO New line.")
+
+
+# -- simulate_lines ------------------------------------------------------------
+
+
+def test_simulate_lines_yields_all_lines(tmp_path, monkeypatch):
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    monkeypatch.setattr("random.uniform", lambda a, b: 0.0)
+    monkeypatch.setattr("random.randint", lambda a, b: 100)
+
+    log_file = tmp_path / "test.log"
+    log_file.write_text("\n".join(SAMPLE_LINES) + "\n")
+
+    result = list(simulate_lines(log_file))
+    assert len(result) == 10
+    assert result[0] == (1, SAMPLE_LINES[0])
+    assert result[-1] == (10, SAMPLE_LINES[-1])
+
+
+def test_simulate_lines_skips_blank_lines(tmp_path, monkeypatch):
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    monkeypatch.setattr("random.uniform", lambda a, b: 0.0)
+    monkeypatch.setattr("random.randint", lambda a, b: 100)
+
+    log_file = tmp_path / "test.log"
+    log_file.write_text(
+        "2024-01-22 08:30:01 INFO First.\n\n  \n2024-01-22 08:30:02 INFO Second.\n"
+    )
+
+    result = list(simulate_lines(log_file))
+    assert len(result) == 2
+    assert result[0] == (1, "2024-01-22 08:30:01 INFO First.")
+    assert result[1] == (4, "2024-01-22 08:30:02 INFO Second.")
+
+
+def test_simulate_lines_preserves_line_numbers(tmp_path, monkeypatch):
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    monkeypatch.setattr("random.uniform", lambda a, b: 0.0)
+    monkeypatch.setattr("random.randint", lambda a, b: 1)
+
+    log_file = tmp_path / "test.log"
+    log_file.write_text("\n".join(SAMPLE_LINES[:3]) + "\n")
+
+    result = list(simulate_lines(log_file))
+    assert [line_no for line_no, _ in result] == [1, 2, 3]

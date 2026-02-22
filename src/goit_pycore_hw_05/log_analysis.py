@@ -10,8 +10,10 @@ Expected log format::
 """
 
 import argparse
+import random
 import re
 import sys
+import time
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import datetime
@@ -158,6 +160,45 @@ def load_logs(path: Path) -> Iterator[LogToken]:
         yield from parse_lines(iter_lines(f))
 
 
+def follow_lines(path: Path, poll: float = 0.5) -> Iterator[tuple[int, str]]:
+    """Yield new lines appended to *path* (like ``tail -f``).
+
+    Opens the file, seeks to the end, then polls for new content
+    every *poll* seconds.
+    """
+    with path.open() as f:
+        f.seek(0, 2)  # seek to end
+        line_no = sum(1 for _ in path.open())  # count existing lines
+        while True:
+            line = f.readline()
+            if line:
+                line_no += 1
+                stripped = line.strip()
+                if stripped:
+                    yield line_no, stripped
+            else:
+                time.sleep(poll)
+
+
+def simulate_lines(path: Path) -> Iterator[tuple[int, str]]:
+    """Yield lines from *path* in random-sized batches with delays.
+
+    Reads 1–5 lines at a time, then sleeps 0.3–1.0 s, simulating a
+    live log stream.
+    """
+    with path.open() as f:
+        batch_remaining = 0
+        for line_no, raw_line in enumerate(f, start=1):
+            if batch_remaining <= 0:
+                if line_no > 1:
+                    time.sleep(random.uniform(0.3, 1.0))
+                batch_remaining = random.randint(1, 5)
+            stripped = raw_line.strip()
+            if stripped:
+                yield line_no, stripped
+                batch_remaining -= 1
+
+
 class TokenCounter:
     """Pass-through iterator that counts tokens by level as they flow through."""
 
@@ -249,6 +290,13 @@ def main() -> None:
         type=str.lower,
         help="show entries at this level or higher",
     )
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--follow", "-f", action="store_true", help="watch file for new lines"
+    )
+    mode.add_argument(
+        "--simulate", action="store_true", help="replay file with random delays"
+    )
     parser.add_argument(
         "--no-color",
         action="store_true",
@@ -257,23 +305,38 @@ def main() -> None:
     args = parser.parse_args()
 
     theme = _theme(not args.no_color)
+    streaming = args.follow or args.simulate
 
     try:
-        tokens = load_logs(args.logfile)
+        if args.follow:
+            tokens = parse_lines(follow_lines(args.logfile))
+        elif args.simulate:
+            tokens = parse_lines(simulate_lines(args.logfile))
+        else:
+            tokens = load_logs(args.logfile)
+
         if args.level:
             tokens = filter_by_level(tokens, args.level)
         elif args.severity:
             tokens = filter_by_severity(tokens, args.severity)
 
-        counter = TokenCounter(tokens)
-        for token in counter:
-            print(_format_token(token, theme))
+        if streaming:
+            for token in tokens:
+                print(_format_token(token, theme))
+        else:
+            counter = TokenCounter(tokens)
+            for token in counter:
+                print(_format_token(token, theme))
+    except KeyboardInterrupt:
+        print()
+        return
     except OSError as exc:
         print(f"error: {exc}", file=sys.stderr)
         raise SystemExit(1) from exc
 
-    print()
-    print(_format_stats(counter.counts, counter.total, theme))
+    if not streaming:
+        print()
+        print(_format_stats(counter.counts, counter.total, theme))
 
 
 if __name__ == "__main__":

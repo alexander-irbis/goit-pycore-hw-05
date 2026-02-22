@@ -11,6 +11,7 @@ Expected log format::
 
 import argparse
 import re
+import sys
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import datetime
@@ -257,15 +258,19 @@ def main() -> None:
 
     theme = _theme(not args.no_color)
 
-    tokens = load_logs(args.logfile)
-    if args.level:
-        tokens = filter_by_level(tokens, args.level)
-    elif args.severity:
-        tokens = filter_by_severity(tokens, args.severity)
+    try:
+        tokens = load_logs(args.logfile)
+        if args.level:
+            tokens = filter_by_level(tokens, args.level)
+        elif args.severity:
+            tokens = filter_by_severity(tokens, args.severity)
 
-    counter = TokenCounter(tokens)
-    for token in counter:
-        print(_format_token(token, theme))
+        counter = TokenCounter(tokens)
+        for token in counter:
+            print(_format_token(token, theme))
+    except OSError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        raise SystemExit(1) from exc
 
     print()
     print(_format_stats(counter.counts, counter.total, theme))

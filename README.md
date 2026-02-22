@@ -256,3 +256,13 @@ TOTAL            | 3
 - Module: `src/goit_pycore_hw_05/log_analysis.py`
 - Tests: `tests/test_log_analysis.py`
 - Sample data: `data/sample.log` (10 lines), `data/server.log` (500 lines, 4 broken)
+
+### Task #4: assistant bot (imported from hw-04)
+
+The assistant bot from `goit-pycore-hw-04` is imported as-is for use in
+this homework's Task #4.  Package imports were updated from
+`goit_pycore_hw_04` to `goit_pycore_hw_05`; minor formatting fixes were
+applied to match the current ruff configuration.
+
+- Module: `src/goit_pycore_hw_05/assistant_bot.py`
+- Tests: `tests/test_assistant_bot_*.py`
